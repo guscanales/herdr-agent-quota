@@ -1,0 +1,7 @@
+{
+  "place": "none",
+  "title": "Agent Quota",
+  "palette": [
+    { "title": "Agent Quota", "command": "tab.new", "args": { "name": "Quota", "mod": "agent-quota" }, "words": "usage limits claude codex gemini grok" }
+  ]
+}
