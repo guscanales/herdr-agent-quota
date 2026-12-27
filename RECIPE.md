@@ -6,16 +6,17 @@ A small sidebar panel that shows how much of each AI plan you have used, so you 
 
 ## What you see
 
-- **Header**, 24px: a fold arrow, "Quota", and at the right "Most room: Codex", the service whose fullest limit is lowest.
+- **Header**, 24px: a fold arrow, "Quota", and at the right "Most room: Codex", the service whose fullest limit is lowest. Next to it, a 20px button that switches between circles and bars; its icon and tooltip name the other view ("Show bars", "Show circles"). Hidden while folded.
 - **One cell per service**, 92px tall, at least 80px wide, wrapping to more rows. A 50px double ring with the service's icon: outside the longer window (usually the week), inside the 5-hour one. Below it "5h 31%" and "wk 52%", 11px. A pay-as-you-go service has a thin circle and its balance, such as "$12.40".
+- **As bars**, one service per row instead: its icon and name (and balance), then a 16px line per limit: "5h", a 4px bar of what is used, "31%". Same colors, click and hover as the cells.
 - **Trend**, 74px: "Claude, weekly limit, last 7 days", when it resets, and a 40px line with a light fill from 0 to 100%. It says "The trend starts after 30 minutes" until there is something to draw.
-- **Narrow sidebar** (under 130px): one 28px ring per service, no text.
+- **Narrow sidebar** (under 130px): one 28px ring per service, no text, in either view.
 
 Colors come from the theme: `accent`, `working` from 70% used, `blocked` from 90% and for balances under 1.
 
 ## How it behaves
 
-- Click a service to see its trend. The choice is remembered.
+- Click a service to see its trend. The choice is remembered, and so is circles or bars.
 - Move over the trend to read a past value. Hover a service for the full text.
 - Click "Quota" to fold it to its header.
 - In a layout, the block takes the height of its content.
@@ -36,6 +37,8 @@ Add this block to a sidebar column of a personal layout, best in one with `"resi
 { "id": "quota", "type": "block", "content": { "mod": "agent-quota" }, "size": { "px": 198 } }
 ```
 
+To keep it at the bottom of a right-hand panel, make that panel a `column` that keeps the panel's `id` and `size`, with the panel's own block (a new `id`, `"size": { "weight": 1 }`) and then this block. It hides with the panel.
+
 Or open it as a tab: "Agent Quota" in the command palette.
 
 **Claude** gives its limits only to the status line. Add this to your status line script, after it has read its input into `$input`:
@@ -47,6 +50,7 @@ printf '%s' "$input" | python3 ~/.config/herdr-app/mods/agent-quota/collect.py -
 ## Watch out
 
 - `herdr-app shot` of a window that is not being drawn shows one frame behind. After a size change, take two.
+- Herdr may not notice edits when `mods/agent-quota` is a symlink. Recreate the link to reload it.
 - The panel paints no background. Give the block a `background` that matches the sidebar.
 - One arc cannot be a full circle: draw it in two halves.
 - An idle Claude session reports old numbers. Within one window, keep the highest.

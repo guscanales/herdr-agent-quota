@@ -45,3 +45,10 @@ test("finds its own block in a layout", () => {
   assert.equal(m.blockId({ id: "root", children: [{ id: "a", content: { mod: "x" } }, { id: "q", content: { mod: "agent-quota" } }] }), "q");
   assert.equal(m.blockId({ id: "root" }), null);
 });
+test("bars: one column, as tall as the limits, no ring names", () => {
+  const p = m.plan(249, 3, false, [2, 1, 0]);
+  assert.deepEqual([p.columns, p.height], [1, m.HEADER + 56 + 40 + 24 + m.TREND_H + m.PAD]);
+  assert.equal(m.plan(249, 3, true, [2, 1, 0]).height, 28);
+  assert.equal(m.plan(44, 3, false, [2, 1, 0]).rail, true);
+  assert.equal(m.tooltip(make("claude", [w("5h", 9, 3600), w("wk", 5, 86400)]), true), "Claude\n5 hours: 9% used, resets in 1h\nWeek: 5% used, resets in 1d");
+});

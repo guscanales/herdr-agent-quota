@@ -7,6 +7,7 @@ A sidebar panel for the [Herdr app](https://herdr.dev) that shows how much of ea
 *Sample data. Only services set up on your computer appear.*
 
 - Two rings per service: the week outside, 5 hours inside. Pay-as-you-go services show their balance.
+- Prefer bars? The button at the right of the header switches between circles and bars, and your choice is remembered.
 - A seven-day trend for the service you click.
 - Claude, Codex, Gemini, Grok, MiniMax, DeepSeek, Kimi and OpenRouter.
 

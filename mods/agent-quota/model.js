@@ -67,8 +67,8 @@ export function mostRoom(services) {
   return limited.reduce((best, s) => (fullest(s) < fullest(best) ? s : best));
 }
 
-export function tooltip(s) {
-  const ring = (l) => (s.inner ? (l === s.outer ? " (outer ring)" : l === s.inner ? " (inner ring)" : "") : "");
+export function tooltip(s, bars = false) {
+  const ring = (l) => (s.inner && !bars ? (l === s.outer ? " (outer ring)" : l === s.inner ? " (inner ring)" : "") : "");
   const lines = s.limits.map((l) => `${windowName(l.label)}${ring(l)}: ${l.text} used${l.resets ? `, ${l.resets}` : ""}`);
   if (s.balance) lines.push(`${s.balance.text} left`);
   if (s.stale) lines.push("Old reading");
@@ -93,10 +93,19 @@ export const nearest = (points, x) => points.reduce((a, b) => (Math.abs(b.x - x)
 
 // Sizes. `rail`: a narrow sidebar, one small ring per row.
 export const HEADER = 24, CELL_H = 92, CELL_W = 80, TREND_H = 74, RAIL_ROW = 36, PAD = 8;
-export function plan(width, count, folded) {
+// One service as bars: its name, then a line per limit.
+export const BAR_LINE = 16, BAR_PAD = 4;
+export const barsHeight = (limits) => 2 * BAR_PAD + BAR_LINE * (1 + limits);
+export const limitCount = (entry) => entry.readings.filter((r) => "used" in r).length;
+// `bars`: how many limits each service has, to show bars instead of rings.
+export function plan(width, count, folded, bars = null) {
   if (width < 130) return { rail: true, columns: 1, height: count * RAIL_ROW + PAD };
   const columns = Math.max(1, Math.min(count || 1, Math.floor((width - 2 * PAD) / CELL_W)));
   if (folded) return { rail: false, columns, height: HEADER + 4 };
+  if (bars && count) {
+    const rows = bars.reduce((sum, limits) => sum + barsHeight(limits), 0);
+    return { rail: false, columns: 1, height: HEADER + rows + TREND_H + PAD };
+  }
   const body = count ? Math.ceil(count / columns) * CELL_H + TREND_H : 48;
   return { rail: false, columns, height: HEADER + body + PAD };
 }

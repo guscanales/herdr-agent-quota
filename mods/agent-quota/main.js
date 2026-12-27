@@ -1,9 +1,9 @@
-// Agent Quota: what is left with each AI service. Two rings per service (outer: the longer
-// window, inner: 5 hours) or a balance, and a seven-day trend for the one you pick.
+// Agent Quota: what is used of each AI service. Two rings per service (outer: the longer
+// window, inner: 5 hours), or a bar per limit, or a balance, and a seven-day trend for the one you pick.
 import { View, div, svg, image, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { appHome, checking, exec, layout, props, readTextFile, run, settings, theme, window as appWindow } from "herdr";
-import { HEADER, CELL_H, PAD, TREND_H, RAIL_ROW, blockId, mostRoom, nearest, plan, service, tooltip, trend, windowName } from "./model.js";
+import { HEADER, CELL_H, BAR_LINE, BAR_PAD, PAD, TREND_H, RAIL_ROW, barsHeight, blockId, limitCount, mostRoom, nearest, plan, service, tooltip, trend, windowName } from "./model.js";
 
 const REFRESH_MS = 60000;
 const PLOT_H = 40;
@@ -49,6 +49,7 @@ export default class AgentQuota extends View {
     this.size = { width: 0, height: 0 };
     this.folded = localStorage.getItem("folded") === "1";
     this.picked = localStorage.getItem("picked");
+    this.bars = localStorage.getItem("view") === "bars";
     this.hover = null;
     if (checking()) return;
     cx.spawn(async (cx) => {
@@ -84,10 +85,42 @@ export default class AgentQuota extends View {
     const zoom = settings().zoom || 1;
     const { width, height } = this.size;
     if (!this.data || !width) return;
-    const wanted = plan(width / zoom, this.data.services.length, this.folded).height;
+    const wanted = plan(width / zoom, this.data.services.length, this.folded, this.barCounts()).height;
     if (Math.abs(height / zoom - wanted) <= 1) return;
     const id = blockId(layout());
     if (id) run("layout.resize", { id, px: wanted });
+  }
+
+  barCounts() {
+    return this.bars ? (this.data?.services ?? []).map(limitCount) : null;
+  }
+
+  pick(s, cx) {
+    this.picked = s.name;
+    this.hover = null;
+    localStorage.setItem("picked", s.name);
+    cx.notify();
+  }
+
+  barRow(t, s, picked, width) {
+    const track = Math.max(20, width - 2 * PAD - 2 * 6 - 24 - 34 - 2 * 6);
+    const line = (l) => h_flex().h(BAR_LINE).gap(6).items_center().text_size(11)
+      .child(div().w(24).flex_none().text_color(t.muted).child(l.label))
+      .child(div().w(track).h(4).flex_none().rounded(2).overflow_hidden().bg(fade(t.foreground, 0.12))
+        .when(l.used >= 0.5, (el) => el.child(div().h(4).rounded(2).w(Math.max(3, track * l.used / 100)).bg(levelColor(t, l.level)))))
+      .child(div().w(34).flex_none().flex().justify_end().font_medium().text_color(l.level === "high" ? t.blocked : t.foreground).child(l.text));
+    return v_flex().id(`quota-${s.name}`).h(barsHeight(s.limits.length)).flex_none().px(6).py(BAR_PAD).rounded(6)
+      .cursor_pointer()
+      .when(picked, (el) => el.bg(fade(t.foreground, 0.06)))
+      .hover((el) => el.bg(fade(t.foreground, 0.09)))
+      .tooltip(tooltip(s, true))
+      .on_click((_e, cx) => this.pick(s, cx))
+      .child(h_flex().h(BAR_LINE).gap(6).items_center()
+        .child(div().w(14).flex_none().flex().justify_center().child(mark(t, s, 13)))
+        .child(div().flex_1().min_w(0).truncate().font_medium().child(s.title))
+        .when(Boolean(s.balance), (el) => el.child(div().flex_none().text_size(11).font_medium()
+          .text_color(s.balance.low ? t.blocked : t.foreground).child(s.balance.text))))
+      .child(v_flex().when(s.stale, (el) => el.opacity(0.5)).children(s.limits.map(line)));
   }
 
   cell(t, s, picked) {
@@ -99,12 +132,7 @@ export default class AgentQuota extends View {
       .when(picked, (el) => el.bg(fade(t.foreground, 0.06)))
       .hover((el) => el.bg(fade(t.foreground, 0.09)))
       .tooltip(tooltip(s))
-      .on_click((_e, cx) => {
-        this.picked = s.name;
-        this.hover = null;
-        localStorage.setItem("picked", s.name);
-        cx.notify();
-      })
+      .on_click((_e, cx) => this.pick(s, cx))
       .child(rings(t, s, 50))
       .children([s.inner, s.outer].filter(Boolean).map(value))
       .when(Boolean(s.balance), (el) => el.child(div().text_size(12).font_medium()
@@ -155,7 +183,7 @@ export default class AgentQuota extends View {
     const now = props()?.sample ? this.data?.now ?? 0 : Date.now() / 1000;
     const list = (this.data?.services ?? []).map((s) => service(s, now));
     const width = this.size.width / (settings().zoom || 1);
-    const p = plan(width, list.length, this.folded);
+    const p = plan(width, list.length, this.folded, this.barCounts());
     const root = v_flex().id("quota").size_full().min_h(0).overflow_hidden().text_size(12).text_color(t.foreground)
       .on_size_change((size, cx) => {
         const before = this.size;
@@ -184,13 +212,29 @@ export default class AgentQuota extends View {
         })
         .child(svg(`mods/workspace-chrome/chevron-${this.folded ? "right" : "down"}.svg`).size(11).flex_none())
         .child("Quota"))
-      .child(div().id("quota-note").truncate()
-        .when(Boolean(this.error && this.data), (el) => el.tooltip(this.error))
-        .child(this.error && this.data ? "Could not refresh" : best ? `Most room: ${best.title}` : "")));
+      .child(h_flex().gap(4).min_w(0).items_center()
+        .child(div().id("quota-note").min_w(0).truncate()
+          .when(Boolean(this.error && this.data), (el) => el.tooltip(this.error))
+          .child(this.error && this.data ? "Could not refresh" : best ? `Most room: ${best.title}` : ""))
+        .when(!this.folded && list.length > 0, (el) => el.child(div().id("quota-view").size(20).flex_none().flex().items_center().justify_center()
+          .rounded(4).cursor_pointer().hover((s) => s.bg(fade(t.foreground, 0.09)).text_color(t.foreground))
+          .tooltip(this.bars ? "Show circles" : "Show bars")
+          .on_click((_e, cx) => {
+            this.bars = !this.bars;
+            localStorage.setItem("view", this.bars ? "bars" : "circles");
+            this.fit();
+            cx.notify();
+          })
+          .child(svg(`mods/agent-quota/${this.bars ? "circles" : "bars"}.svg`).size(13))))));
     if (this.folded) return root;
     if (!list.length) {
       return root.child(div().px(PAD).text_size(11).text_color(t.muted)
         .child(this.error ? `Could not read usage: ${this.error}` : this.data ? "No AI service found on this computer" : "Reading usage\u2026"));
+    }
+    if (this.bars) {
+      return root
+        .child(v_flex().px(PAD).flex_none().children(list.map((s) => this.barRow(t, s, s === picked, width))))
+        .child(this.trendView(t, picked, now));
     }
     const rows = [];
     for (let i = 0; i < list.length; i += p.columns) rows.push(list.slice(i, i + p.columns));
