@@ -3,7 +3,7 @@
 import { View, div, svg, image, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { appHome, checking, exec, layout, props, readTextFile, run, settings, theme, window as appWindow } from "herdr";
-import { HEADER, CELL_H, BAR_LINE, BAR_PAD, PAD, TREND_H, RAIL_ROW, barsHeight, blockId, limitCount, mostRoom, nearest, plan, service, tooltip, trend, windowName } from "./model.js";
+import { HEADER, CELL_H, BAR_LINE, BAR_PAD, GPUS_H, GPU_NOTE, PAD, TREND_H, RAIL_ROW, barsHeight, blockId, gpuHours, limitCount, mostRoom, nearest, plan, service, tooltip, trend, windowName } from "./model.js";
 
 const REFRESH_MS = 60000;
 const PLOT_H = 40;
@@ -85,10 +85,15 @@ export default class AgentQuota extends View {
     const zoom = settings().zoom || 1;
     const { width, height } = this.size;
     if (!this.data || !width) return;
-    const wanted = plan(width / zoom, this.data.services.length, this.folded, this.barCounts()).height;
+    const wanted = plan(width / zoom, this.data.services.length, this.folded, this.barCounts(), this.gpusOpen()).height;
     if (Math.abs(height / zoom - wanted) <= 1) return;
     const id = blockId(layout());
     if (id) run("layout.resize", { id, px: wanted });
+  }
+
+  gpusOpen() {
+    const services = this.data?.services ?? [];
+    return (services.find((s) => s.name === this.picked) ?? services[0])?.name === "colab";
   }
 
   barCounts() {
@@ -99,6 +104,7 @@ export default class AgentQuota extends View {
     this.picked = s.name;
     this.hover = null;
     localStorage.setItem("picked", s.name);
+    this.fit();
     cx.notify();
   }
 
@@ -137,6 +143,16 @@ export default class AgentQuota extends View {
       .children([s.inner, s.outer].filter(Boolean).map(value))
       .when(Boolean(s.balance), (el) => el.child(div().text_size(12).font_medium()
         .text_color(s.balance.low ? t.blocked : t.foreground).child(s.balance.text)));
+  }
+
+  gpuTable(t, rows) {
+    const line = (name, memory, hours) => h_flex().h(BAR_LINE).gap(6).items_center()
+      .child(div().flex_1().min_w(0).truncate().child(name))
+      .child(div().w(48).flex_none().flex().justify_end().child(memory))
+      .child(div().w(52).flex_none().flex().justify_end().child(hours));
+    return v_flex().id("quota-gpus").h(GPUS_H).flex_none().px(PAD + 6).pt(8).text_size(11).tooltip(GPU_NOTE)
+      .child(line("GPU", "Memory", "Hours left").text_color(t.muted))
+      .children(rows.map((r) => line(r.name, r.memory, r.hours)));
   }
 
   trendView(t, s, now) {
@@ -201,6 +217,8 @@ export default class AgentQuota extends View {
 
     const picked = list.find((s) => s.name === this.picked) ?? list[0];
     const best = mostRoom(list);
+    const gpus = gpuHours(picked);
+    const table = (el) => el.child(this.gpuTable(t, gpus));
     root.child(h_flex().h(HEADER).px(PAD).flex_none().items_center().justify_between().text_size(11).text_color(t.muted)
       .child(h_flex().id("quota-fold").gap(4).items_center().cursor_pointer().font_semibold()
         .hover((el) => el.text_color(t.foreground))
@@ -234,6 +252,7 @@ export default class AgentQuota extends View {
     if (this.bars) {
       return root
         .child(v_flex().px(PAD).flex_none().children(list.map((s) => this.barRow(t, s, s === picked, width))))
+        .when(Boolean(gpus), table)
         .child(this.trendView(t, picked, now));
     }
     const rows = [];
@@ -243,6 +262,7 @@ export default class AgentQuota extends View {
         .children(row.map((s) => this.cell(t, s, s === picked)))
         // Keeps the last row's cells as wide as the others.
         .children(Array.from({ length: p.columns - row.length }, () => div().flex_1())))))
+      .when(Boolean(gpus), table)
       .child(this.trendView(t, picked, now));
   }
 }

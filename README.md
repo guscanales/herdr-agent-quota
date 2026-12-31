@@ -9,7 +9,7 @@ A sidebar panel for the [Herdr app](https://herdr.dev) that shows how much of ea
 - Two rings per service: the week outside, 5 hours inside. Pay-as-you-go services show their balance.
 - Prefer bars? The button at the right of the header switches between circles and bars, and your choice is remembered.
 - A seven-day trend for the service you click.
-- Claude, Codex, Gemini, Grok, MiniMax, DeepSeek, Kimi and OpenRouter.
+- Claude, Codex, Gemini, Grok, MiniMax, DeepSeek, Kimi, OpenRouter and Google Colab (compute units left).
 
 ## Install
 
@@ -26,7 +26,7 @@ Needs Python 3.8 or later. Tried on macOS only. MiniMax, DeepSeek, Kimi and Open
 
 ## What it runs and sends
 
-It runs `python3`, `agy usage --json` and `grok usage --json`, and reads Codex's local logs. For the other four services it uses the API key in your environment, sent only to that provider over HTTPS. It saves percentages, balances and times in `~/.cache/agent-quota`, and nothing else. `AGENT_QUOTA_HIDE=grok,kimi` leaves services out.
+It runs `python3`, `agy usage --json`, `grok usage --json` and `colab usage`, and reads Codex's local logs. For MiniMax, DeepSeek, Kimi and OpenRouter it uses the API key in your environment, sent only to that provider over HTTPS. It saves percentages, balances and times in `~/.cache/agent-quota`, and nothing else. `AGENT_QUOTA_HIDE=grok,kimi` leaves services out.
 
 ## Tests
 

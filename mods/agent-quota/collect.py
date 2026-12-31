@@ -6,11 +6,14 @@
   collect.py --claude   save Claude's limits from Claude Code's status line JSON on stdin
 
 agent_quota.py (the agent-quota-statusline component, unchanged) reads the services.
-This file adds Claude and seven days of history. Saved in ~/.cache/agent-quota:
+This file adds Claude, Google Colab (`colab usage`) and seven days of history. Saved in ~/.cache/agent-quota:
 percentages, balances and times, nothing else.
 """
 import json
 import os
+import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -18,6 +21,7 @@ import time
 import agent_quota as quota
 
 CLAUDE = quota.CACHE_DIR / "claude.json"
+COLAB = quota.CACHE_DIR / "colab.json"
 HISTORY = quota.CACHE_DIR / "history.json"
 KEEP = 7 * 24 * 3600
 EVERY = 15 * 60
@@ -69,12 +73,38 @@ def save_claude(status):
         save(CLAUDE, {"checked": time.time(), "readings": readings})
 
 
+def colab_program():
+    """uv and pip install it in ~/.local/bin, which an app's PATH may leave out."""
+    return shutil.which("colab") or shutil.which("colab", path=os.path.expanduser("~/.local/bin"))
+
+
+def refresh_colab(now):
+    """Compute units left. A failed call keeps the last reading, which then shows as old."""
+    saved = load(COLAB)
+    program = colab_program()
+    if not program or now - (saved.get("tried") or 0) <= quota.REFRESH_AFTER:
+        return
+    saved["tried"] = now
+    env = {name: value for name, value in os.environ.items() if name.upper() not in quota.KEY_NAMES}
+    try:
+        reply = subprocess.run([program, "usage"], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                               stderr=subprocess.DEVNULL, timeout=quota.COMMAND_TIMEOUT)
+        found = re.search(r"Current balance:\s*([\d,]+(?:\.\d+)?)", reply.stdout.decode("utf-8", errors="replace"))
+        if reply.returncode == 0 and found:
+            saved.update(checked=now, readings=[{"balance": float(found.group(1).replace(",", "")), "currency": "CU"}])
+    except (OSError, subprocess.SubprocessError):
+        pass
+    save(COLAB, saved)
+
+
 def current():
     """Every service set up here that has a reading, Claude first."""
     hidden = os.environ.get("AGENT_QUOTA_HIDE", "").lower().split(",")
     agents = quota.load_cache().get("agents") or {}
     entries = [] if "claude" in hidden else [("claude", load(CLAUDE))]
     entries += [(name, agents.get(name) or {}) for name, _ in quota.active_services()]
+    if "colab" not in hidden and colab_program():
+        entries.append(("colab", load(COLAB)))
     return [{"name": name, "checked": entry["checked"], "readings": entry["readings"]}
             for name, entry in entries if entry.get("readings") and entry.get("checked")]
 
@@ -116,6 +146,8 @@ def main():
     else:
         if now - (quota.load_cache().get("updated") or 0) > quota.REFRESH_AFTER:
             quota.refresh()
+        if "colab" not in os.environ.get("AGENT_QUOTA_HIDE", "").lower().split(","):
+            refresh_colab(now)
         now = time.time()
         services = current()
         history = record(services, now)

@@ -9,7 +9,28 @@ export const SERVICES = {
   deepseek: { title: "DeepSeek" },
   kimi: { title: "Kimi", icon: "icons/kimi.svg" },
   openrouter: { title: "OpenRouter" },
+  colab: { title: "Colab" },
 };
+
+// Colab GPUs: memory in GB and compute units an hour. Google publishes no rates and changes them
+// without notice. These are the highest that users had reported by December 2026 (T4: July 2026).
+export const COLAB_GPUS = [
+  { name: "T4", memory: 16, rate: 1.07 },
+  { name: "L4", memory: 24, rate: 1.94 },
+  { name: "A100", memory: 40, rate: 7.0 },
+  { name: "A100 high RAM", memory: 80, rate: 8.88 },
+  { name: "G4", memory: 96, rate: 12.35 },
+];
+export const GPU_NOTE = "Hours if you spend the whole balance on that GPU.\nEstimates from rates users reported; Google publishes none.";
+
+// What a Colab balance buys on each GPU, or null for the other services.
+export function gpuHours(s) {
+  if (s?.name !== "colab" || !s.balance) return null;
+  return COLAB_GPUS.map(({ name, memory, rate }) => {
+    const hours = s.balance.amount / rate;
+    return { name, memory: `${memory} GB`, hours: `~${hours < 10 ? hours.toFixed(1) : Math.round(hours)} h` };
+  });
+}
 
 const WINDOW_NAMES = { "5h": "5 hours", wk: "Week", day: "Day", mo: "Month", limit: "Limit", used: "Used" };
 export const windowName = (label) => WINDOW_NAMES[label] ?? label;
@@ -25,6 +46,8 @@ export function duration(seconds) {
 }
 
 export function money(amount, currency) {
+  // Colab compute units: an hour of GPU costs 1 to 12, so cents would be noise.
+  if (currency === "CU") return `${amount < 10 ? amount.toFixed(1) : Math.round(amount)} CU`;
   const sign = { USD: "$", CNY: "\u00a5" }[currency];
   return sign ? `${sign}${amount.toFixed(2)}` : `${amount.toFixed(2)} ${currency}`;
 }
@@ -51,7 +74,7 @@ export function service(entry, now) {
     || entry.readings.some((r) => r.logged && now - r.logged > CODEX_LOG_OLD);
   return {
     name: entry.name, ...known, limits, stale,
-    balance: balance ? { text: money(balance.balance, balance.currency), low: balance.balance < 1, currency: balance.currency } : null,
+    balance: balance ? { text: money(balance.balance, balance.currency), low: balance.balance < 1, amount: balance.balance, currency: balance.currency } : null,
     // The longest window goes outside.
     outer: limits.at(-1) ?? null,
     inner: limits.length > 1 ? limits[0] : null,
@@ -96,17 +119,20 @@ export const HEADER = 24, CELL_H = 92, CELL_W = 80, TREND_H = 74, RAIL_ROW = 36,
 // One service as bars: its name, then a line per limit.
 export const BAR_LINE = 16, BAR_PAD = 4;
 export const barsHeight = (limits) => 2 * BAR_PAD + BAR_LINE * (1 + limits);
+// The GPU table under Colab: a heading, then a line per GPU.
+export const GPUS_H = BAR_LINE * (1 + COLAB_GPUS.length) + 8;
 export const limitCount = (entry) => entry.readings.filter((r) => "used" in r).length;
-// `bars`: how many limits each service has, to show bars instead of rings.
-export function plan(width, count, folded, bars = null) {
+// `bars`: how many limits each service has, to show bars instead of rings. `gpus`: the GPU table is open.
+export function plan(width, count, folded, bars = null, gpus = false) {
+  const table = gpus ? GPUS_H : 0;
   if (width < 130) return { rail: true, columns: 1, height: count * RAIL_ROW + PAD };
   const columns = Math.max(1, Math.min(count || 1, Math.floor((width - 2 * PAD) / CELL_W)));
   if (folded) return { rail: false, columns, height: HEADER + 4 };
   if (bars && count) {
     const rows = bars.reduce((sum, limits) => sum + barsHeight(limits), 0);
-    return { rail: false, columns: 1, height: HEADER + rows + TREND_H + PAD };
+    return { rail: false, columns: 1, height: HEADER + rows + table + TREND_H + PAD };
   }
-  const body = count ? Math.ceil(count / columns) * CELL_H + TREND_H : 48;
+  const body = count ? Math.ceil(count / columns) * CELL_H + table + TREND_H : 48;
   return { rail: false, columns, height: HEADER + body + PAD };
 }
 

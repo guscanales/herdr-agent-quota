@@ -52,3 +52,13 @@ test("bars: one column, as tall as the limits, no ring names", () => {
   assert.equal(m.plan(44, 3, false, [2, 1, 0]).rail, true);
   assert.equal(m.tooltip(make("claude", [w("5h", 9, 3600), w("wk", 5, 86400)]), true), "Claude\n5 hours: 9% used, resets in 1h\nWeek: 5% used, resets in 1d");
 });
+test("colab units become hours per GPU, and the table makes the panel taller", () => {
+  const colab = make("colab", [{ balance: 599.98, currency: "CU" }]);
+  assert.equal(colab.balance.text, "600 CU");
+  assert.deepEqual(m.gpuHours(colab).map((g) => [g.name, g.memory, g.hours])[2], ["A100", "40 GB", "~86 h"]);
+  assert.equal(m.gpuHours(make("kimi", [{ balance: 5, currency: "USD" }])), null);
+  for (const bars of [null, [2, 0]]) {
+    assert.equal(m.plan(249, 2, false, bars, true).height - m.plan(249, 2, false, bars).height, m.GPUS_H);
+  }
+  assert.equal(m.plan(249, 2, true, null, true).height, 28);
+});

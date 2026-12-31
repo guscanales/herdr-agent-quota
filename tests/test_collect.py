@@ -66,6 +66,26 @@ class Collect(unittest.TestCase):
         points = self.run_it()["history"]["codex"]["wk"]
         self.assertEqual([p[1] for p in points], [5, 7, 20])
 
+    def fake_colab(self, script):
+        os.makedirs(self.tmp.name + "/.local/bin", exist_ok=True)
+        path = self.tmp.name + "/.local/bin/colab"
+        with open(path, "w") as f:
+            f.write("#!/bin/sh\n" + script)
+        os.chmod(path, 0o755)
+
+    def test_colab_balance(self):
+        self.fake_colab("echo 'Current balance: 1,599.98 compute units'")
+        out = self.run_it()
+        self.assertEqual(out["services"][-1]["readings"], [{"balance": 1599.98, "currency": "CU"}])
+        self.assertEqual(out["history"]["colab"]["CU"][0][1], 1599.98)
+        self.assertEqual([s["name"] for s in self.run_it(env={"AGENT_QUOTA_HIDE": "colab"})["services"]], ["codex"])
+
+    def test_colab_failure_keeps_the_last_balance(self):
+        self.write("colab.json", {"tried": 1, "checked": 1, "readings": [{"balance": 50, "currency": "CU"}]})
+        self.fake_colab("exit 1")
+        entry = self.run_it()["services"][-1]
+        self.assertEqual((entry["checked"], entry["readings"][0]["balance"]), (1, 50))
+
     def test_hidden_services(self):
         self.claude(10, int(self.now) + 60)
         self.assertEqual(self.run_it("--cached", env={"AGENT_QUOTA_HIDE": "claude,codex"})["services"], [])
