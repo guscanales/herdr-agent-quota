@@ -2,7 +2,7 @@
 
 A sidebar panel for the [Herdr app](https://herdr.dev) that shows how much of each AI plan you have used, so you can see who still has room before handing out work.
 
-![Agent Quota with all eight services, as circles and as bars, sample data](preview.png)
+![Agent Quota with all nine services, as circles and as bars with the Colab GPU table, sample data](preview.png)
 
 *Sample data. Only services set up on your computer appear.*
 
